@@ -1,17 +1,17 @@
-# backend/src/routes/whatsapp.py
-"""Integração REAL com a Evolution API: conectar o WhatsApp do usuário via QR Code.
+﻿# backend/src/routes/whatsapp.py
+"""IntegraÃ§Ã£o REAL com a Evolution API: conectar o WhatsApp do usuÃ¡rio via QR Code.
 
 Fluxo implementado:
-  POST /api/whatsapp/conectar  -> cria a instância (se preciso) e devolve o QR
-  GET  /api/whatsapp/qrcode    -> QR atualizado (a Evolution gira o código)
+  POST /api/whatsapp/conectar  -> cria a instÃ¢ncia (se preciso) e devolve o QR
+  GET  /api/whatsapp/qrcode    -> QR atualizado (a Evolution gira o cÃ³digo)
   GET  /api/whatsapp/estado    -> 'open' quando o celular escaneou
   POST /api/whatsapp/desconectar
   POST /api/whatsapp/enviar    -> mensagem real
-  POST /api/whatsapp/teste     -> envia mensagem de teste para o número conectado
-  GET  /api/whatsapp/diagnostico -> diz se a Evolution está no ar
+  POST /api/whatsapp/teste     -> envia mensagem de teste para o nÃºmero conectado
+  GET  /api/whatsapp/diagnostico -> diz se a Evolution estÃ¡ no ar
 
-Se a Evolution API não estiver rodando, os endpoints respondem 503 com instruções
-claras (docker compose up -d) — nunca "fingem" que conectou.
+Se a Evolution API nÃ£o estiver rodando, os endpoints respondem 503 com instruÃ§Ãµes
+claras (docker compose up -d) â€” nunca "fingem" que conectou.
 """
 
 import json
@@ -31,7 +31,7 @@ from security import usuario_id
 router = APIRouter()
 webhook_router = APIRouter()
 
-EVOLUTION_URL = os.getenv("EVOLUTION_API_URL", "http://localhost:8080").rstrip("/")
+EVOLUTION_URL = os.getenv("EVOLUTION_API_URL", "http://localhost:8081").rstrip("/")
 EVOLUTION_KEY = os.getenv("EVOLUTION_API_KEY", "concursos123")
 EVOLUTION_INSTANCE = os.getenv("EVOLUTION_INSTANCE", "concursos")
 TIMEOUT = 15.0
@@ -67,7 +67,7 @@ def _limpar_numero(numero: str) -> str:
 
 
 def _normalizar_estado(payload) -> str:
-    """Evolution devolve formatos diferentes entre versões."""
+    """Evolution devolve formatos diferentes entre versÃµes."""
     if not isinstance(payload, dict):
         return "desconectado"
     if "instance" in payload and isinstance(payload["instance"], dict):
@@ -76,7 +76,7 @@ def _normalizar_estado(payload) -> str:
 
 
 def _extrair_qr(payload) -> dict:
-    """Aceita {qrcode:{base64,code}} (v2), {base64,code} (v1) e variações."""
+    """Aceita {qrcode:{base64,code}} (v2), {base64,code} (v1) e variaÃ§Ãµes."""
     if not isinstance(payload, dict):
         return {}
     bruto = payload.get("qrcode") if isinstance(payload.get("qrcode"), dict) else payload
@@ -122,7 +122,7 @@ async def _evolution_online() -> bool:
 
 
 async def _garantir_instancia(cli: httpx.AsyncClient) -> dict:
-    """Cria a instância se ela ainda não existir. Retorna o payload de criação."""
+    """Cria a instÃ¢ncia se ela ainda nÃ£o existir. Retorna o payload de criaÃ§Ã£o."""
     lista = await cli.get(f"{EVOLUTION_URL}/instance/fetchInstances", headers=_headers())
     existentes = []
     if lista.status_code == 200:
@@ -173,14 +173,14 @@ async def conectar(request: Request):
     if not await _evolution_online():
         _salvar_sessao(uid, "evolution_offline")
         raise HTTPException(status_code=503, detail={
-            "erro": "Evolution API não está respondendo",
+            "erro": "Evolution API nÃ£o estÃ¡ respondendo",
             **INSTRUCOES,
         })
 
     async with httpx.AsyncClient(timeout=TIMEOUT) as cli:
         criacao = await _garantir_instancia(cli)
 
-        # já conectado?
+        # jÃ¡ conectado?
         estado_resp = await cli.get(
             f"{EVOLUTION_URL}/instance/connectionState/{EVOLUTION_INSTANCE}", headers=_headers())
         estado = _normalizar_estado(estado_resp.json() if estado_resp.status_code == 200 else {})
@@ -188,19 +188,19 @@ async def conectar(request: Request):
             telefone = await _buscar_telefone(cli)
             _salvar_sessao(uid, "open", telefone)
             return {"estado": "open", "conectado": True, "telefone": telefone,
-                    "mensagem": "WhatsApp já está conectado."}
+                    "mensagem": "WhatsApp jÃ¡ estÃ¡ conectado."}
 
-        # pede o QR de conexão
+        # pede o QR de conexÃ£o
         qr_resp = await cli.get(
             f"{EVOLUTION_URL}/instance/connect/{EVOLUTION_INSTANCE}", headers=_headers())
         qr = _extrair_qr(qr_resp.json() if qr_resp.status_code == 200 else
                          criacao.get("resposta", {}))
         if not qr.get("qrcode"):
-            # fallback: alguns setups devolvem o QR só na criação
+            # fallback: alguns setups devolvem o QR sÃ³ na criaÃ§Ã£o
             qr = _extrair_qr(criacao.get("resposta", {}))
         if not qr.get("qrcode"):
             raise HTTPException(status_code=502, detail={
-                "erro": "A Evolution não devolveu QR Code",
+                "erro": "A Evolution nÃ£o devolveu QR Code",
                 "resposta_evolution": criacao.get("resposta"),
                 "estado": estado,
             })
@@ -226,7 +226,7 @@ async def qrcode(request: Request):
         r = await cli.get(f"{EVOLUTION_URL}/instance/connect/{EVOLUTION_INSTANCE}", headers=_headers())
         qr = _extrair_qr(r.json() if r.status_code == 200 else {})
     if not qr.get("qrcode"):
-        raise HTTPException(status_code=502, detail="QR indisponível no momento")
+        raise HTTPException(status_code=502, detail="QR indisponÃ­vel no momento")
     _salvar_sessao(uid, "aguardando_qr", qr=qr["qrcode"])
     return qr
 
@@ -278,7 +278,7 @@ async def desconectar(request: Request):
 async def _enviar_texto(numero: str, mensagem: str) -> dict:
     numero = _limpar_numero(numero)
     if not numero:
-        raise HTTPException(status_code=422, detail="Telefone inválido")
+        raise HTTPException(status_code=422, detail="Telefone invÃ¡lido")
     if not await _evolution_online():
         raise HTTPException(status_code=503, detail={"erro": "Evolution API offline", **INSTRUCOES})
 
@@ -325,9 +325,9 @@ async def enviar_teste(request: Request):
     numero = sessao.get("telefone")
     if not numero:
         raise HTTPException(status_code=422, detail="Conecte o WhatsApp primeiro para receber o teste")
-    mensagem = ("✅ *ConcursosAI conectado!*\n\n"
-                "A partir de agora você recebe aqui:\n"
-                "• novos editais compatíveis\n• lembretes de revisão\n• alertas de prazo\n\n"
+    mensagem = ("âœ… *ConcursosAI conectado!*\n\n"
+                "A partir de agora vocÃª recebe aqui:\n"
+                "â€¢ novos editais compatÃ­veis\nâ€¢ lembretes de revisÃ£o\nâ€¢ alertas de prazo\n\n"
                 "Responda *status* para ver seu progresso.")
     resultado = await _enviar_texto(numero, mensagem)
     conn = db.get_conn()
@@ -340,7 +340,7 @@ async def enviar_teste(request: Request):
 
 
 @router.get("/link")
-async def link_whatsapp(telefone: str, mensagem: str = "Olá! Vim pelo ConcursosAI"):
+async def link_whatsapp(telefone: str, mensagem: str = "OlÃ¡! Vim pelo ConcursosAI"):
     """Fallback sem Evolution: abre o WhatsApp Web/app com a mensagem pronta."""
     return {"url": f"https://wa.me/{_limpar_numero(telefone)}?text={quote(mensagem)}"}
 
@@ -414,37 +414,37 @@ async def processar_comando(numero: str, texto: str):
             (uid,)).fetchone()["c"]
         total, acertos = stat["t"] or 0, stat["a"] or 0
         taxa = round(acertos / total * 100, 1) if total else 0
-        resposta = (f"📊 *Seu progresso*\n\nQuestões respondidas: {total}\n"
-                    f"Acertos: {acertos} ({taxa}%)\nRevisões pendentes: {pend}")
-    elif cmd.startswith(("revis", "revisao", "revisão")):
+        resposta = (f"ðŸ“Š *Seu progresso*\n\nQuestÃµes respondidas: {total}\n"
+                    f"Acertos: {acertos} ({taxa}%)\nRevisÃµes pendentes: {pend}")
+    elif cmd.startswith(("revis", "revisao", "revisÃ£o")):
         rows = conn.execute(
             """SELECT q.disciplina, q.topico FROM revisoes v JOIN questoes q ON q.id=v.questao_id
                WHERE v.usuario_id=? AND v.status='pendente' LIMIT 5""", (uid,)).fetchall()
         if rows:
-            linhas = "\n".join(f"• {r['disciplina']} — {r['topico']}" for r in rows)
-            resposta = f"📚 *Revisões pendentes* ({len(rows)})\n\n{linhas}\n\nAcesse: {_app_url()}/revisao"
+            linhas = "\n".join(f"â€¢ {r['disciplina']} â€” {r['topico']}" for r in rows)
+            resposta = f"ðŸ“š *RevisÃµes pendentes* ({len(rows)})\n\n{linhas}\n\nAcesse: {_app_url()}/revisao"
         else:
-            resposta = "✅ Nenhuma revisão pendente agora. Bom trabalho!"
+            resposta = "âœ… Nenhuma revisÃ£o pendente agora. Bom trabalho!"
     elif cmd.startswith("simulado"):
         n = conn.execute("SELECT COUNT(*) c FROM questoes").fetchone()["c"]
-        resposta = f"📝 Temos {n} questões no banco. Monte um simulado em {_app_url()}/simulados"
+        resposta = f"ðŸ“ Temos {n} questÃµes no banco. Monte um simulado em {_app_url()}/simulados"
     elif cmd.startswith("buscar"):
         termo = texto[6:].strip()
         rows = conn.execute(
             "SELECT titulo FROM editais WHERE titulo LIKE ? LIMIT 5", (f"%{termo}%",)).fetchall()
-        resposta = ("🔎 Encontrei:\n" + "\n".join(f"• {r['titulo']}" for r in rows)) if rows \
+        resposta = ("ðŸ”Ž Encontrei:\n" + "\n".join(f"â€¢ {r['titulo']}" for r in rows)) if rows \
             else f"Nenhum edital encontrado para '{termo}'."
     elif cmd.startswith("editais"):
         rows = conn.execute(
             "SELECT titulo, data_prova FROM editais WHERE status='novo' ORDER BY score DESC LIMIT 5"
         ).fetchall()
-        resposta = "🆕 *Novos editais*\n\n" + "\n".join(
-            f"• {r['titulo']} (prova: {r['data_prova'] or 'a definir'})" for r in rows)
+        resposta = "ðŸ†• *Novos editais*\n\n" + "\n".join(
+            f"â€¢ {r['titulo']} (prova: {r['data_prova'] or 'a definir'})" for r in rows)
     else:
-        resposta = ("Comandos disponíveis:\n\n"
-                    "*status* — seu progresso\n*revisoes* — revisões pendentes\n"
-                    "*simulados* — simulados disponíveis\n*editais* — novos editais\n"
-                    "*buscar [termo]* — procurar concurso")
+        resposta = ("Comandos disponÃ­veis:\n\n"
+                    "*status* â€” seu progresso\n*revisoes* â€” revisÃµes pendentes\n"
+                    "*simulados* â€” simulados disponÃ­veis\n*editais* â€” novos editais\n"
+                    "*buscar [termo]* â€” procurar concurso")
     conn.close()
     await enviar_texto(numero, resposta)
 
